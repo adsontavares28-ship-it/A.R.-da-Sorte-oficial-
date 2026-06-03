@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A.R da Sorte - Rifas Online</title>
+    <style>
+        :root {
+            --primary: #2ecc71;
+            --dark: #2c3e50;
+            --light: #ecf0f1;
+            --danger: #e74c3c;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background: var(--light); color: var(--dark); }
+        header { background: var(--dark); color: white; padding: 1rem; text-align: center; }
+        .container { max-width: 800px; margin: 2rem auto; padding: 1rem; background: white; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        .btn { padding: 10px 15px; border: none; border-radius: 5px; cursor: pointer; color: white; font-weight: bold; }
+        .btn-success { background: var(--primary); }
+        .btn-share { background: #3498db; }
+        .btn-admin { background: #9b59b6; }
+        input, button { display: block; width: 100%; margin: 10px 0; padding: 10px; box-sizing: border-box; }
+        .grid-cotas { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 10px; margin-top: 20px; }
+        .cota { padding: 10px; text-align: center; background: var(--light); border: 1px solid #ccc; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .cota.vendida { background: var(--danger); color: white; cursor: not-allowed; }
+        .cota.selecionada { background: var(--primary); color: white; }
+        nav { display: flex; justify-content: space-around; background: #34495e; padding: 10px; }
+        nav button { width: auto; margin: 0; }
+        #pix-area { text-align: center; padding: 20px; border: 2px dashed var(--primary); margin-top: 20px; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>A.R da Sorte 🍀</h1>
+        <p>A sua chance de ganhar prêmios incríveis!</p>
+    </header>
+
+    <nav id="menu" class="hidden">
+        <button class="btn btn-success" onclick="showSection('dashboard')">Rifas Disponíveis</button>
+        <button class="btn btn-admin" onclick="showSection('admin-panel')">Painel Admin</button>
+        <button class="btn btn-danger" onclick="logout()">Sair</button>
+    </nav>
+
+    <div class="container">
+        <!-- SEÇÃO DE LOGIN / CADASTRO -->
+        <div id="auth-section">
+            <h2>Entrar ou Cadastrar</h2>
+            <input type="text" id="username" placeholder="Nome Completo ou E-mail">
+            <input type="password" id="password" placeholder="Senha">
+            <button class="btn btn-success" onclick="login()">Entrar / Registrar</button>
+        </div>
+
+        <!-- SEÇÃO DO CLIENTE (RIFAS) -->
+        <div id="dashboard" class="hidden">
+            <h2>Rifa Atual: iPhone 15 Pro Max</h2>
+            <p>Valor por cota: R$ 0,50</p>
+            <button class="btn btn-share" onclick="compartilharRifa()">📲 Compartilhar Rifa</button>
+            
+            <div class="grid-cotas" id="cotas-container">
+                <!-- Cotas geradas via JS -->
+            </div>
+
+            <div id="pagamento-area" class="hidden">
+                <h3>Finalizar Compra</h3>
+                <p>Cotas selecionadas: <span id="cotas-escolhidas"></span></p>
+                <p>Total: R$ <span id="valor-total">0,00</span></p>
+                <button class="btn btn-success" onclick="gerarPix()">Gerar PIX Copia e Cola</button>
+            </div>
+
+            <div id="pix-area" class="hidden">
+                <h3>Escaneie ou copie o código PIX</h3>
+                <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=ExemploPix" alt="QR Code Pix">
+                <input type="text" value="00020126580014br.gov.bcb.pix..." readonly id="codigo-pix">
+                <button class="btn btn-success" onclick="copiarPix()">Copiar Código</button>
+                <p><small>Após o pagamento, a cota será confirmada automaticamente e o sorteio ocorrerá se for a última cota!</small></p>
+            </div>
+        </div>
+
+        <!-- PAINEL DO ADMINISTRADOR -->
+        <div id="admin-panel" class="hidden">
+            <h2>Painel de Controle - Administrador</h2>
+            <div style="border: 1px solid #ccc; padding: 15px; border-radius: 5px;">
+                <h3>Criar Nova Rifa</h3>
+                <input type="text" id="nome-rifa" placeholder="Nome do Prêmio (ex: Moto Honda 0km)">
+                <input type="number" id="qtd-cotas" placeholder="Quantidade de Cotas (ex: 1000)">
+                <input type="number" id="valor-cota" placeholder="Valor da Cota (R$)">
+                <button class="btn btn-admin" onclick="criarRifa()">Criar Rifa</button>
+            </div>
+            
+            <h3 style="margin-top: 20px;">Forçar Sorteio (Caso não feche 100%)</h3>
+            <button class="btn btn-danger" onclick="realizarSorteio()">Sortear Agora</button>
+            <h3 id="resultado-sorteio"></h3>
+        </div>
+    </div>
+
+    <script>
+        let cotasSelecionadas = [];
+        const valorPorCota = 0.50;
+        const totalCotas = 100;
+
+        // Controle de Telas
+        function showSection(sectionId) {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('dashboard').classList.add('hidden');
+            document.getElementById('admin-panel').classList.add('hidden');
+            document.getElementById(sectionId).classList.remove('hidden');
+        }
+
+        // Simulação de Login
+        function login() {
+            const user = document.getElementById('username').value;
+            if(user) {
+                document.getElementById('menu').classList.remove('hidden');
+                showSection('dashboard');
+                gerarCotas();
+            } else {
+                alert("Por favor, insira um nome.");
+            }
+        }
+
+        function logout() {
+            document.getElementById('menu').classList.add('hidden');
+            showSection('auth-section');
+        }
+
+        // Geração da Interface de Cotas (Números)
+        function gerarCotas() {
+            const container = document.getElementById('cotas-container');
+            container.innerHTML = '';
+            for (let i = 1; i <= totalCotas; i++) {
+                const div = document.createElement('div');
+                div.className = 'cota';
+                div.innerText = i;
+                
+                // Simulando algumas cotas já vendidas
+                if(i % 15 === 0) {
+                    div.classList.add('vendida');
+                } else {
+                    div.onclick = () => selecionarCota(div, i);
+                }
+                
+                container.appendChild(div);
+            }
+        }
+
+        function selecionarCota(element, numero) {
+            if (element.classList.contains('selecionada')) {
+                element.classList.remove('selecionada');
+                cotasSelecionadas = cotasSelecionadas.filter(n => n !== numero);
+            } else {
+                element.classList.add('selecionada');
+                cotasSelecionadas.push(numero);
+            }
+            atualizarPagamento();
+        }
+
+        function atualizarPagamento() {
+            const pagArea = document.getElementById('pagamento-area');
+            if (cotasSelecionadas.length > 0) {
+                pagArea.classList.remove('hidden');
+                document.getElementById('cotas-escolhidas').innerText = cotasSelecionadas.join(', ');
+                document.getElementById('valor-total').innerText = (cotasSelecionadas.length * valorPorCota).toFixed(2).replace('.', ',');
+            } else {
+                pagArea.classList.add('hidden');
+            }
+        }
+
+        // Funções de Pix e Compartilhamento
+        function gerarPix() {
+            document.getElementById('pix-area').classList.remove('hidden');
+            // Num sistema real, aqui você faria um POST para seu backend chamando a API do Mercado Pago
+        }
+
+        function copiarPix() {
+            const input = document.getElementById('codigo-pix');
+            input.select();
+            document.execCommand('copy');
+            alert("Código PIX copiado! Cole no app do seu banco.");
+        }
+
+        function compartilharRifa() {
+            const texto = "Ei! Já garantiu sua cota no A.R da Sorte? Concorra a um iPhone 15 por apenas R$0,50! Acesse: https://seusite.com.br";
+            if (navigator.share) {
+                navigator.share({ title: 'A.R da Sorte', text: texto, url: 'https://seusite.com.br' });
+            } else {
+                prompt("Copie o link e envie para seus amigos:", texto);
+            }
+        }
+
+        // Funções do Admin
+        function criarRifa() {
+            alert("Rifa criada com sucesso! (Simulação)");
+            showSection('dashboard');
+            gerarCotas();
+        }
+
+        function realizarSorteio() {
+            const numeroSorteado = Math.floor(Math.random() * totalCotas) + 1;
+            document.getElementById('resultado-sorteio').innerText = "🏆 Número Sorteado: " + numeroSorteado + "!";
+            alert("Sorteio realizado! O ganhador foi a cota número " + numeroSorteado);
+        }
+    </script>
+</body>
+</html>
